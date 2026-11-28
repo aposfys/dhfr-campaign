@@ -155,9 +155,12 @@ def run(
         active_props, pool_props, n_per_active=decoys_per_active
     )
     matched_ids = sorted({key for decoys in assigned.values() for key in decoys})
-    unmatched_ids = sample_unmatched(
-        pool_props, n=len(matched_ids), exclude=matched_ids, seed=seed
-    )
+    # Drawn from the whole pool, with nothing excluded. Excluding the matched decoys would
+    # remove exactly the compounds that sit nearest the actives in property space, which is
+    # the part of the pool an unmatched draw is entitled to hit, and the gap between the two
+    # arms would be inflated by construction. The arms may therefore share decoys; they are
+    # two separate screens against the same actives, not a partition of one decoy set.
+    unmatched_ids = sample_unmatched(pool_props, n=len(matched_ids), seed=seed)
     print(
         f"decoys: {len(matched_ids):,} property-matched, {len(unmatched_ids):,} unmatched",
         flush=True,

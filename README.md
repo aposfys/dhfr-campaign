@@ -32,6 +32,15 @@ fingerprint — and ask it to separate actives from decoys:
 
 Both halves of the claim now carry a test. **Matching does help**: it removes 0.072 ± 0.026 of property-only AUC (z = 2.79, p = 0.005, and conservative because the arms share their actives). **Matching is nowhere near sufficient**: the matched arm sits 0.341 above chance with a lower interval bound of 0.801 (z = 16.8, p = 1.7 × 10⁻⁶³). A gap that size is not a sampling artefact.
 
+One caveat on the 0.072, and it goes against the claim. The run above drew the unmatched arm
+from the pool *minus* the 6,440 matched decoys, so the 10.7% of the pool sitting closest to
+the actives in property space could not appear in it. That makes the unmatched arm a little
+easier to separate than an honest random draw and the gap a little wider. The code no longer
+excludes them, and the two arms are now independent draws that may share decoys. The numbers
+above are still the earlier draw, because rerunning needs the ChEMBL catalogue rebuilt
+locally. The swapped-in decoys would come from a set that separates at 0.841, so the shift is
+about 0.107 × (0.913 − 0.841) ≈ 0.008, well inside the ± 0.026.
+
 At AUC 0.841 a model that never sees a molecule's structure still separates
 actives from "matched" decoys most of the time. The matcher is first-fit rather
 than nearest-neighbour, so it takes the first candidate inside a ±25 Da, ±1 logP

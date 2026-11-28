@@ -36,6 +36,17 @@ recorded activity rather than on the active threshold.
 | Property-matched | 40.61 | 43.93 | 0.924 | **0.841** |
 | Unmatched | 43.27 | 43.93 | 0.945 | **0.913** |
 
+**Correction to the arm construction, applied after this run.** The unmatched arm here was
+drawn from the pool minus the 6,440 matched decoys. That exclusion took out 10.7% of the
+pool, and the part it took out was exactly the part nearest the actives in property space,
+so this unmatched arm is slightly easier to separate than a genuine random draw and the gap
+below is slightly wider than it should be. `campaign.py` no longer excludes them: the arms
+are independent draws against the same actives and may share decoys. Rerunning needs
+`data/catalog.sqlite` rebuilt from a ChEMBL chemreps dump, so the table above is still the
+earlier draw. The decoys that would replace the excluded fraction come from a set that
+separates at 0.841, which bounds the shift at roughly 0.107 × (0.913 − 0.841) ≈ 0.008 — a
+third of the ± 0.026 interval on the gap, and in the direction that narrows it.
+
 ## Two findings, one of them inconvenient
 
 **1. Enrichment could not distinguish the arms, because the screen was saturated.** Both
