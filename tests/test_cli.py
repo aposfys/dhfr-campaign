@@ -4,9 +4,25 @@ sqlite3 traceback."""
 
 from __future__ import annotations
 
+import inspect
+import json
+from pathlib import Path
+
 import pytest
 
+from dhfrcamp.campaign import run
 from dhfrcamp.cli import GPU_GATED, build_parser, main
+
+FINDINGS = Path(__file__).resolve().parents[1] / "results" / "findings.json"
+
+#: ``run()`` keyword -> the argparse destination that feeds it.
+SHARED_DEFAULTS = {
+    "data_dir": "data_dir",
+    "pool_size": "pool_size",
+    "decoys_per_active": "per_active",
+    "max_actives": "max_actives",
+    "seed": "seed",
+}
 
 
 def test_every_subcommand_is_routed():
@@ -94,3 +110,26 @@ def test_data_dir_reaches_the_run(monkeypatch, tmp_path, command):
     )
     assert seen["data_dir"] == tmp_path / "mydata"
     assert seen["results_dir"] == tmp_path / "myresults"
+
+
+@pytest.mark.parametrize("command", ["campaign", "decoys"])
+@pytest.mark.parametrize("keyword,destination", sorted(SHARED_DEFAULTS.items()))
+def test_cli_defaults_match_the_run_signature(command, keyword, destination):
+    """One experiment, one set of defaults.
+
+    ``run()`` defaulted to a 150,000 pool and 200 actives while the CLI passed 60,000 and
+    150, so calling ``run()`` directly -- from a notebook, or a test -- quietly ran a
+    different experiment from the one ``findings.json`` and the README describe.
+    """
+    args = build_parser().parse_args([command])
+    assert getattr(args, destination) == inspect.signature(run).parameters[keyword].default
+
+
+def test_the_defaults_are_the_ones_the_committed_run_used():
+    """And that one set of defaults is the committed run's, not an arbitrary pair."""
+    configuration = json.loads(FINDINGS.read_text())["configuration"]
+    defaults = inspect.signature(run).parameters
+    assert configuration["pool_size"] == defaults["pool_size"].default
+    assert configuration["max_actives"] == defaults["max_actives"].default
+    assert configuration["decoys_per_active"] == defaults["decoys_per_active"].default
+    assert configuration["seed"] == defaults["seed"].default
