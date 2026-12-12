@@ -52,3 +52,45 @@ def test_evaluate_without_findings_says_what_to_run(tmp_path):
     with pytest.raises(SystemExit) as excinfo:
         main(["--results-dir", str(tmp_path), "evaluate"])
     assert "campaign" in str(excinfo.value)
+
+
+@pytest.mark.parametrize("command", ["campaign", "decoys"])
+def test_data_dir_reaches_the_run(monkeypatch, tmp_path, command):
+    """``--data-dir`` was accepted and ignored by everything except ``prepare``.
+
+    The activity cache was placed next to ``--results-dir`` instead, so
+    ``--results-dir /tmp/run`` wrote it to ``/tmp/data`` and ``--data-dir`` did nothing.
+    """
+    import dhfrcamp.campaign as campaign
+
+    catalog = tmp_path / "catalog.sqlite"
+    catalog.write_bytes(b"")  # existence is all _require_catalog checks
+    seen: dict[str, object] = {}
+
+    def fake_run(catalog_db, results_dir, **kwargs):
+        seen["catalog_db"] = catalog_db
+        seen["results_dir"] = results_dir
+        seen.update(kwargs)
+        return {
+            "match_report": {
+                "n_decoys": 0,
+                "n_actives": 0,
+                "unmatched_actives": [],
+                "max_abs_difference": {},
+            }
+        }
+
+    monkeypatch.setattr(campaign, "run", fake_run)
+    main(
+        [
+            "--data-dir",
+            str(tmp_path / "mydata"),
+            "--results-dir",
+            str(tmp_path / "myresults"),
+            command,
+            "--catalog",
+            str(catalog),
+        ]
+    )
+    assert seen["data_dir"] == tmp_path / "mydata"
+    assert seen["results_dir"] == tmp_path / "myresults"

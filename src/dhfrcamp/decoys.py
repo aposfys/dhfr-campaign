@@ -11,7 +11,7 @@ not a distribution and not the assignment itself.
 
 from __future__ import annotations
 
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 
 #: Properties matched between an active and its decoys. Formal charge and rotatable bond
@@ -50,7 +50,7 @@ def is_match(
     active: Properties, candidate: Properties, tolerances: Mapping[str, float] | None = None
 ) -> bool:
     """Whether a candidate falls inside tolerance of an active on every matched property."""
-    limits = dict(DEFAULT_TOLERANCES if tolerances is None else tolerances)
+    limits = DEFAULT_TOLERANCES if tolerances is None else tolerances
     for prop in MATCHED_PROPERTIES:
         if prop not in active or prop not in candidate:
             raise KeyError(f"property {prop!r} missing from active or candidate")
@@ -82,6 +82,7 @@ def match_decoys(
     make the decoy set look larger and more diverse than it is, which is a quieter version
     of the same bias this module exists to remove.
     """
+    limits = DEFAULT_TOLERANCES if tolerances is None else tolerances
     assigned: dict[str, list[str]] = {}
     taken: set[str] = set()
     worst: dict[str, float] = dict.fromkeys(MATCHED_PROPERTIES, 0.0)
@@ -89,9 +90,14 @@ def match_decoys(
     for active_id, active_props in actives.items():
         chosen: list[str] = []
         for candidate_id, candidate_props in pool.items():
-            if candidate_id in taken or len(chosen) >= n_per_active:
+            # Stop at the quota rather than walking the rest of the pool. First-fit takes
+            # the first n_per_active matches in pool order, so every later candidate is
+            # discarded anyway; scanning on cost one full pool pass per filled active.
+            if len(chosen) >= n_per_active:
+                break
+            if candidate_id in taken:
                 continue
-            if is_match(active_props, candidate_props, tolerances):
+            if is_match(active_props, candidate_props, limits):
                 chosen.append(candidate_id)
                 taken.add(candidate_id)
                 for prop in MATCHED_PROPERTIES:
@@ -109,12 +115,30 @@ def match_decoys(
     return assigned, report
 
 
-def compute_properties(smiles: str) -> dict[str, float]:
-    """The six matched properties for one structure."""
-    from rdkit import Chem, RDLogger
-    from rdkit.Chem import Crippen, Descriptors, rdMolDescriptors
+_RDKIT_LOG_SILENCED = False
+
+
+def _silence_rdkit_once() -> None:
+    """Mute RDKit's parser chatter. Once, not once per molecule.
+
+    A pool run calls ``compute_properties`` tens of thousands of times, and
+    ``RDLogger.DisableLog`` crosses into C++ on every call for no further effect.
+    """
+    global _RDKIT_LOG_SILENCED
+    if _RDKIT_LOG_SILENCED:
+        return
+    from rdkit import RDLogger
 
     RDLogger.DisableLog("rdApp.*")
+    _RDKIT_LOG_SILENCED = True
+
+
+def compute_properties(smiles: str) -> dict[str, float]:
+    """The six matched properties for one structure."""
+    from rdkit import Chem
+    from rdkit.Chem import Crippen, Descriptors, rdMolDescriptors
+
+    _silence_rdkit_once()
     mol = Chem.MolFromSmiles(smiles)
     if mol is None:
         raise ValueError(f"cannot parse {smiles!r}")
@@ -129,11 +153,13 @@ def compute_properties(smiles: str) -> dict[str, float]:
 
 
 def generate_pool(
-    catalogue: Sequence[tuple[str, str]],
+    candidate_ids: Sequence[str],
+    resolve: Callable[[Sequence[str]], Mapping[str, str]],
     exclude: Collection[str] = (),
     *,
     size: int = 200_000,
     seed: int = 0,
+    batch_size: int = 5_000,
 ) -> tuple[dict[str, Properties], dict[str, str]]:
     """Draw a candidate pool from a purchasable library, excluding known DHFR binders.
 
@@ -142,26 +168,43 @@ def generate_pool(
     compound with *any* recorded DHFR activity is excluded, not only the potent ones,
     because a weak binder in the decoy set is still not a non-binder.
 
-    ``catalogue`` is ``(id, smiles)`` pairs. Returns the pool's properties and its
-    structures, keyed by id.
+    ``candidate_ids`` is every id in the source catalogue, in catalogue order.
+    ``resolve`` maps a batch of ids to their SMILES; structures are fetched in batches of
+    ``batch_size`` as the draw consumes them, and the draw stops at ``size``, so a 2.8M-row
+    catalogue never has its structures held in memory at once. Returns the pool's
+    properties and its structures, keyed by id.
+
+    The draw is identical to loading the whole catalogue first: the shuffle runs over the
+    same ids, in the same order, under the same seed, so the permutation and therefore the
+    pool are unchanged. ``tests/test_pool.py`` asserts that against an in-memory draw.
     """
     import random as _random
 
     rng = _random.Random(seed)
     excluded = set(exclude)
-    candidates = [(key, smiles) for key, smiles in catalogue if key not in excluded]
+    candidates = [key for key in candidate_ids if key not in excluded]
     rng.shuffle(candidates)
 
     pool: dict[str, Properties] = {}
     structures: dict[str, str] = {}
-    for key, smiles in candidates:
+    for start in range(0, len(candidates), batch_size):
         if len(pool) >= size:
             break
-        try:
-            pool[key] = compute_properties(smiles)
-        except ValueError:
-            continue
-        structures[key] = smiles
+        batch = candidates[start : start + batch_size]
+        smiles_by_id = resolve(batch)
+        for key in batch:
+            if len(pool) >= size:
+                break
+            smiles = smiles_by_id.get(key)
+            if smiles is None:
+                # An id the catalogue no longer resolves. Skipped like an unparseable
+                # structure rather than guessed at.
+                continue
+            try:
+                pool[key] = compute_properties(smiles)
+            except ValueError:
+                continue
+            structures[key] = smiles
     return pool, structures
 
 

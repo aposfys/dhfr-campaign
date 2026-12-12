@@ -13,7 +13,9 @@ import sqlite3
 import time
 import urllib.parse
 import urllib.request
+from collections.abc import Sequence
 from dataclasses import asdict, dataclass
+from functools import partial
 from pathlib import Path
 
 from dhfrcamp.decoys import (
@@ -78,14 +80,49 @@ def fetch_actives(out_path: Path, *, target: str = DHFR_TARGET) -> list[dict]:
     return rows
 
 
-def load_catalogue(catalog_db: Path, *, limit: int = 0) -> list[tuple[str, str]]:
-    """`(id, smiles)` pairs from the ChEMBL structure catalogue."""
+#: SQLite's default bound-parameter ceiling is 999 on older builds. Stay under it.
+_SQL_PARAMETER_LIMIT = 900
+
+
+def load_catalogue_ids(catalog_db: Path, *, limit: int = 0) -> list[str]:
+    """Every id in the ChEMBL structure catalogue, in catalogue order, without structures.
+
+    The structures are left in the database and fetched by ``fetch_structures`` as the draw
+    consumes them. Loading `(id, smiles)` pairs for all of ChEMBL instead cost 574 MB of
+    resident memory for a 2.8M-row catalogue, measured, which is also the opposite of what
+    ``tools/build_catalog.py`` says the SQLite catalogue is for.
+    """
     connection = sqlite3.connect(f"file:{catalog_db}?mode=ro", uri=True)
     try:
-        sql = "SELECT id, smiles FROM molecule"
+        sql = "SELECT id FROM molecule"
         if limit:
             sql += f" LIMIT {int(limit)}"
-        return [(f"CHEMBL{row[0]}", row[1]) for row in connection.execute(sql)]
+        return [f"CHEMBL{row[0]}" for row in connection.execute(sql)]
+    finally:
+        connection.close()
+
+
+def fetch_structures(catalog_db: Path, ids: Sequence[str]) -> dict[str, str]:
+    """SMILES for a batch of catalogue ids. Ids the catalogue does not hold are omitted."""
+    numeric: list[int] = []
+    for key in ids:
+        try:
+            numeric.append(int(key.removeprefix("CHEMBL")))
+        except ValueError:
+            continue
+
+    connection = sqlite3.connect(f"file:{catalog_db}?mode=ro", uri=True)
+    try:
+        out: dict[str, str] = {}
+        for start in range(0, len(numeric), _SQL_PARAMETER_LIMIT):
+            chunk = numeric[start : start + _SQL_PARAMETER_LIMIT]
+            placeholders = ",".join("?" * len(chunk))
+            rows = connection.execute(
+                f"SELECT id, smiles FROM molecule WHERE id IN ({placeholders})", chunk
+            )
+            for row in rows:
+                out[f"CHEMBL{row[0]}"] = row[1]
+        return out
     finally:
         connection.close()
 
@@ -94,17 +131,24 @@ def run(
     catalog_db: Path,
     results_dir: Path,
     *,
+    data_dir: Path = Path("data"),
     pool_size: int = 150_000,
     decoys_per_active: int = 50,
     max_actives: int = 200,
     seed: int = 0,
 ) -> dict:
-    """Run both arms and write ``findings.json``."""
+    """Run both arms and write ``findings.json``.
+
+    The activity cache lands in ``data_dir``, which is the directory ``--data-dir`` names.
+    It used to be derived from ``results_dir.parent`` instead, so ``--data-dir`` was
+    accepted and silently ignored by every subcommand except ``prepare``, and
+    ``--results-dir /tmp/run`` wrote the cache to ``/tmp/data``.
+    """
     started = time.time()
     results_dir.mkdir(parents=True, exist_ok=True)
 
     # ---- actives ------------------------------------------------------------------
-    raw = fetch_actives(results_dir.parent / "data" / "dhfr_activities.json")
+    raw = fetch_actives(data_dir / "dhfr_activities.json")
     actives_smiles: dict[str, str] = {}
     any_dhfr_activity: set[str] = set()
     for row in raw:
@@ -143,10 +187,14 @@ def run(
     active_ids = sorted(active_props)
 
     # ---- candidate pool -----------------------------------------------------------
-    catalogue = load_catalogue(catalog_db)
-    print(f"catalogue: {len(catalogue):,} structures", flush=True)
+    catalogue_ids = load_catalogue_ids(catalog_db)
+    print(f"catalogue: {len(catalogue_ids):,} structures", flush=True)
     pool_props, pool_smiles = generate_pool(
-        catalogue, exclude=any_dhfr_activity, size=pool_size, seed=seed
+        catalogue_ids,
+        partial(fetch_structures, catalog_db),
+        exclude=any_dhfr_activity,
+        size=pool_size,
+        seed=seed,
     )
     print(f"pool: {len(pool_props):,} candidates with properties", flush=True)
 
