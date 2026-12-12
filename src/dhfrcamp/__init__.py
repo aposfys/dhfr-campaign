@@ -1,8 +1,13 @@
-"""Retrospective structure-based virtual screening against human DHFR.
+"""Retrospective virtual screening against human DHFR, and the decoys it is scored on.
 
 The repository is organised so that the *denominator* of any enrichment claim is
 constructed in this codebase and can be inspected: decoys are generated here, matched
 here, and reported here. Screening results are meaningless without them.
+
+The screen that runs is ligand-based: maximum Tanimoto similarity to the known actives,
+leave-one-out. The structure-based arm (Boltz-2 co-folding) was designed and never run,
+for want of a GPU, so this package reports no structure-based numbers and its docstring
+does not claim any. See ``dhfrcamp.screen``.
 """
 
 __version__ = "0.1.0"
