@@ -3,8 +3,12 @@
 The binding-site definition is recomputed here from the deposited coordinates with a
 Biopython KD-tree. It is required to reproduce the earlier
 `protein-ligand-interaction-pymol` result, which used the same library and algorithm at a
-5.0 A cutoff and was validated against the deposited SITE records at 100% recall. Failing
+4.5 A cutoff and was validated against the deposited SITE records at 100% recall. Failing
 to reproduce it is a finding.
+
+The cutoff is stated once, in ``CONTACT_CUTOFF_ANGSTROM``. Quoting a different number in
+prose than the code uses is how a provenance claim rots, and this docstring said 5.0 A
+while the constant was 4.5 A.
 """
 
 from __future__ import annotations
