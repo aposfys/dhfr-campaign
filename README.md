@@ -12,7 +12,7 @@ active on the six properties that should be irrelevant to binding.
 make install
 dhfrcamp prepare        # structures, additives stripped, site definition
 dhfrcamp evaluate       # the table below, from the committed run
-make test               # 39 tests
+make test               # 52 tests
 
 # rerunning the experiment needs a ChEMBL structure catalogue, built locally
 curl -O https://ftp.ebi.ac.uk/pub/databases/chembl/ChEMBLdb/releases/chembl_36/chembl_36_chemreps.txt.gz
@@ -40,6 +40,14 @@ excludes them, and the two arms are now independent draws that may share decoys.
 above are still the earlier draw, because rerunning needs the ChEMBL catalogue rebuilt
 locally. The swapped-in decoys would come from a set that separates at 0.841, so the shift is
 about 0.107 × (0.913 − 0.841) ≈ 0.008, well inside the ± 0.026.
+
+A second reason the table is the earlier draw. Both AUCs were cross-validated on
+*unshuffled* stratified folds, so each fold was a contiguous block of actives in ChEMBL-id
+order — which groups analogues from the same paper into the same fold, and left the
+estimate dependent on an ordering nobody chose. `property_separability` now splits on a
+seeded shuffle. The point estimates will move on a rerun; the 0.341 gap above chance is far
+too large for fold composition to explain, and the 0.072 between the arms is the number to
+re-measure.
 
 At AUC 0.841 a model that never sees a molecule's structure still separates
 actives from "matched" decoys most of the time. The matcher is first-fit rather
