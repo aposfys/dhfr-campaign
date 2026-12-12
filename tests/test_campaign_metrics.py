@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import random
+
 import pytest
 
 from dhfrcamp.decoys import MATCHED_PROPERTIES, is_match, match_decoys, sample_unmatched
@@ -54,6 +56,39 @@ def test_bedroc_rewards_early_recognition_over_late():
 def test_degenerate_rankings_are_refused(bad):
     with pytest.raises(ValueError):
         enrichment_factor(bad)
+
+
+def test_the_separability_seed_actually_reaches_the_fold_split():
+    """``seed`` used to reach only lbfgs, which ignores it, so it changed nothing.
+
+    A seed that cannot move the answer is not a seed. Two seeds must be able to differ,
+    and one seed must repeat.
+    """
+    rng = random.Random(7)
+    actives = [props(rng.gauss(330, 40), rng.gauss(2.6, 0.8)) for _ in range(60)]
+    decoys = [props(rng.gauss(345, 40), rng.gauss(2.9, 0.8)) for _ in range(240)]
+
+    first = property_separability(actives, decoys, properties=MATCHED_PROPERTIES, seed=0)
+    again = property_separability(actives, decoys, properties=MATCHED_PROPERTIES, seed=0)
+    other = property_separability(actives, decoys, properties=MATCHED_PROPERTIES, seed=12345)
+
+    assert first == again
+    assert first != other
+
+
+def test_matching_takes_the_first_candidates_in_pool_order():
+    """The quota short-circuit must not change which decoys first-fit picks.
+
+    ``match_decoys`` stops scanning once an active is full instead of walking the rest of
+    the pool. First-fit means the picks are the first matches in pool order, so the
+    assignment is identical -- and this test is what says so.
+    """
+    inside = props(300.0, 2.0)
+    pool = {f"d{i:03d}": dict(inside) for i in range(40)}
+    assigned, report = match_decoys({"a1": inside}, pool, n_per_active=5)
+    assert assigned["a1"] == ["d000", "d001", "d002", "d003", "d004"]
+    assert report.n_decoys == 5
+    assert report.complete
 
 
 def test_property_separability_is_chance_for_identical_distributions():

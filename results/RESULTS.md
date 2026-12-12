@@ -74,6 +74,16 @@ the aggregate distributions still differ enough to be separated at 0.841. Twenty
 the 150 actives could not be given a full complement of 50 decoys from a 60,000-compound
 pool.
 
+**Both AUCs on this page predate a fix to how they are cross-validated.** They were scored
+on unshuffled stratified folds, so each fold held a contiguous block of actives in ChEMBL-id
+order, which groups analogues from the same paper together and makes the estimate depend on
+an ordering nobody chose. `property_separability` now splits on a seeded shuffle, and the
+`seed` argument — which previously reached only lbfgs, a deterministic solver, and so did
+nothing — now reaches the split. Rerunning the campaign needs the ChEMBL catalogue rebuilt
+locally, so the figures here are still the earlier run. Expect the point estimates to move;
+the 0.341 that the matched arm sits above chance is far too large for fold composition to
+account for, and the 0.072 between the arms is the number worth re-measuring.
+
 Two properties of the protocol bound how far that reading goes. `match_decoys` is
 **first-fit**, accepting the first candidate inside tolerance rather than the closest, so
 some of the residual separability belongs to the matcher and to the width of the box rather

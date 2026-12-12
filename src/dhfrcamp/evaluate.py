@@ -109,10 +109,18 @@ def property_separability(
     0.5 is the target: it means the decoys are indistinguishable from the actives on
     everything that should be irrelevant. DUD-E's reported failure is that this number is
     far above 0.5.
+
+    ``seed`` seeds the fold split, which is what it has to seed to mean anything. Passing
+    ``cv=5`` instead gave an unshuffled ``StratifiedKFold``, so the folds were contiguous
+    blocks of each class in the order the caller supplied them -- for the campaign, actives
+    in ChEMBL-id order, which groups analogue series from the same paper into the same fold
+    and leaves the estimate dependent on an ordering nobody chose. ``seed`` reached only
+    ``LogisticRegression``, whose lbfgs solver is deterministic, so it changed nothing at
+    all. The committed ``results/findings.json`` predates this fix; see RESULTS.md.
     """
     import numpy as np
     from sklearn.linear_model import LogisticRegression
-    from sklearn.model_selection import cross_val_score
+    from sklearn.model_selection import StratifiedKFold, cross_val_score
     from sklearn.pipeline import make_pipeline
     from sklearn.preprocessing import StandardScaler
 
@@ -126,5 +134,6 @@ def property_separability(
     model = make_pipeline(
         StandardScaler(), LogisticRegression(max_iter=2000, random_state=seed)
     )
-    scores = cross_val_score(model, features, labels, cv=5, scoring="roc_auc")
+    folds = StratifiedKFold(n_splits=5, shuffle=True, random_state=seed)
+    scores = cross_val_score(model, features, labels, cv=folds, scoring="roc_auc")
     return float(scores.mean())

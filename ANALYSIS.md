@@ -64,6 +64,12 @@ fingerprint — and ask it to separate actives from decoys:
 sees a structure still separates actives from "matched" decoys most of the time. 0.5 is what
 "matched" implies.
 
+Both figures were cross-validated on unshuffled stratified folds, so the folds were
+contiguous blocks of actives in ChEMBL-id order. `property_separability` now splits on a
+seeded shuffle; rerunning needs the ChEMBL catalogue rebuilt locally, so these are still the
+earlier numbers and the point estimates will move. [RESULTS.md](results/RESULTS.md) says
+what that does and does not put in doubt.
+
 What the residual-mismatch table shows is that every property is pressed against its
 tolerance, and that 27 of 150 actives could not be given a full 50 decoys from a
 60,000-compound pool. The matcher is **first-fit**, taking the first candidate inside
