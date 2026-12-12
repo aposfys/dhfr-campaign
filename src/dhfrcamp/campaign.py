@@ -132,12 +132,18 @@ def run(
     results_dir: Path,
     *,
     data_dir: Path = Path("data"),
-    pool_size: int = 150_000,
+    pool_size: int = 60_000,
     decoys_per_active: int = 50,
-    max_actives: int = 200,
+    max_actives: int = 150,
     seed: int = 0,
 ) -> dict:
     """Run both arms and write ``findings.json``.
+
+    Every default here is the value the committed run used, and the value ``cli.py``
+    passes. They disagreed -- 150,000 and 200 against the CLI's 60,000 and 150 -- so
+    calling ``run()`` directly, as a notebook or a test would, silently ran a different
+    experiment from the one ``findings.json`` and the README describe. The two sets of
+    defaults are checked against each other in ``tests/test_cli.py``.
 
     The activity cache lands in ``data_dir``, which is the directory ``--data-dir`` names.
     It used to be derived from ``results_dir.parent`` instead, so ``--data-dir`` was
