@@ -28,10 +28,18 @@ def rows(path: str):
             smiles_col = header.index("canonical_smiles")
         except ValueError:
             sys.exit(f"{path}: expected chembl_id and canonical_smiles, got {header}")
+        widest = max(id_col, smiles_col)
         for line in handle:
             parts = line.rstrip("\n").split("\t")
-            if len(parts) > smiles_col and parts[smiles_col]:
-                yield int(parts[id_col].removeprefix("CHEMBL")), parts[smiles_col]
+            # Both columns, not just the SMILES one: a short row used to raise IndexError
+            # on the id instead of being skipped, which aborts the whole build.
+            if len(parts) <= widest or not parts[smiles_col]:
+                continue
+            try:
+                identifier = int(parts[id_col].removeprefix("CHEMBL"))
+            except ValueError:
+                continue
+            yield identifier, parts[smiles_col]
 
 
 def main() -> None:
