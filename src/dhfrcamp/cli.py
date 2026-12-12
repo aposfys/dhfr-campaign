@@ -90,6 +90,7 @@ def _run_campaign(args: argparse.Namespace) -> dict:
         return run(
             args.catalog,
             args.results_dir,
+            data_dir=args.data_dir,
             pool_size=args.pool_size,
             decoys_per_active=args.per_active,
             max_actives=args.max_actives,
